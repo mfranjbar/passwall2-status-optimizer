@@ -27,6 +27,8 @@ rollback() {
     if [ -n "$BACKUP" ] && [ -f "$BACKUP/status.htm.before" ] && [ -f "$BACKUP/passwall2.lua.before" ]; then
         cp -p "$BACKUP/status.htm.before" "$STATUS_FILE" || ROLLBACK_OK=0
         cp -p "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE" || ROLLBACK_OK=0
+        cmp -s "$BACKUP/status.htm.before" "$STATUS_FILE" || ROLLBACK_OK=0
+        cmp -s "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE" || ROLLBACK_OK=0
     else
         ROLLBACK_OK=0
     fi
