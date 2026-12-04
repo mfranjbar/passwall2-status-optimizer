@@ -34,9 +34,16 @@ jobs:
           grep -Fq 'Mozilla/5.0' install.sh
           grep -Fq 'cmp -s "$BACKUP/status.htm.before" "$STATUS_FILE"' install.sh
           grep -Fq 'cmp -s "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE"' install.sh
-          grep -Fq 'Temporary backup removed after successful verification.' install.sh
+          grep -Fq 'Current temporary backup removed after successful verification.' install.sh
           grep -Fq 'ROLLBACK_FAILED=1' install.sh
-          ! grep -Eq 'OLD_BACKUP|LEGACY_REMOVED|active-backup|Previous optimizer backups removed' install.sh
+          grep -Fq 'LEGACY_REMOVED=0' install.sh
+          grep -Fq 'active-backup' install.sh
+          grep -Fq 'Previous optimizer backups removed.' install.sh
+          grep -Fq "grep -Eq '^[0-9]{8}-[0-9]{6}(-[0-9]+)?$'" install.sh
+          grep -Fq '[ ! -L "$OLD_BACKUP/status.htm.before" ]' install.sh
+          grep -Fq '[ ! -L "$OLD_BACKUP/passwall2.lua.before" ]' install.sh
+          ! grep -Fq 'rm -rf "$BACKUP_ROOT"' install.sh
+          grep -Fq '[ "$INSTALL_SUCCESS" -eq 1 ]' install.sh
           test "$(wc -l < install.sh)" -ge 170
           grep -Fq 'cleanup() {' install.sh
           grep -Fq 'trap cleanup EXIT' install.sh
