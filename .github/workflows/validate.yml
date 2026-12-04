@@ -36,6 +36,7 @@ jobs:
           grep -Fq 'cmp -s "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE"' install.sh
           grep -Fq 'Temporary backup removed after successful verification.' install.sh
           grep -Fq 'ROLLBACK_FAILED=1' install.sh
+          grep -Fq 'Previous optimizer backups removed.' install.sh
           ! grep -Eq 'active-backup|ACTIVE_FILE|PREVIOUS_BACKUP|uninstall' install.sh
           ! test -e uninstall.sh
           ! awk '/^function urltest_node\(\)/ { inside=1; next } inside && /^end$/ { inside=0; next } inside && /curl/ { bad=1 } END { exit bad ? 0 : 1 }' install.sh
