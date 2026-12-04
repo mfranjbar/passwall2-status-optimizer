@@ -36,9 +36,17 @@ jobs:
           grep -Fq 'cmp -s "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE"' install.sh
           grep -Fq 'Temporary backup removed after successful verification.' install.sh
           grep -Fq 'ROLLBACK_FAILED=1' install.sh
-          grep -Fq 'Previous optimizer backups removed.' install.sh
-          ! grep -Eq 'ACTIVE_FILE|PREVIOUS_BACKUP|uninstall' install.sh
-          grep -Fq 'rm -f "$BACKUP_ROOT/active-backup"' install.sh
+          ! grep -Eq 'OLD_BACKUP|LEGACY_REMOVED|active-backup|Previous optimizer backups removed' install.sh
+          test "$(wc -l < install.sh)" -ge 180
+          grep -Fq 'cleanup() {' install.sh
+          grep -Fq 'trap cleanup EXIT' install.sh
+          grep -Fq 'STATUS_STAGE=' install.sh
+          grep -Fq 'CONTROLLER_STAGE=' install.sh
+          grep -Fq 'CHANGED=1' install.sh
+          grep -Fq 'INSTALL_SUCCESS=1' install.sh
+          grep -Fq 'rm -rf "$BACKUP"' install.sh
+          grep -Fq 'Automatic rollback was incomplete. Temporary recovery backup retained' install.sh
+          grep -Fq 'No services, UCI, DNS, firewall, packages, or routing settings were changed.' install.sh
           ! test -e uninstall.sh
           ! awk '/^function urltest_node\(\)/ { inside=1; next } inside && /^end$/ { inside=0; next } inside && /curl/ { bad=1 } END { exit bad ? 0 : 1 }' install.sh
       - name: Check whitespace errors
