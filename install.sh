@@ -23,12 +23,35 @@ die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 rollback() {
     [ "$CHANGED" -eq 1 ] || return 0
     printf '[WARN] Rolling back the two Passwall2 files.\n' >&2
+    ROLLBACK_OK=1
     if [ -n "$BACKUP" ] && [ -f "$BACKUP/status.htm.before" ] && [ -f "$BACKUP/passwall2.lua.before" ]; then
-        cp -p "$BACKUP/status.htm.before" "$STATUS_FILE" || printf '[ERROR] Could not restore status.htm automatically.\n' >&2
-        cp -p "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE" || printf '[ERROR] Could not restore passwall2.lua automatically.\n' >&2
+        cp -p "$BACKUP/status.htm.before" "$STATUS_FILE" || ROLLBACK_OK=0
+        cp -p "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE" || ROLLBACK_OK=0
+    else
+        ROLLBACK_OK=0
     fi
-    if [ "$ACTIVE_WRITTEN" -eq 1 ]; then rm -f "$ACTIVE_FILE"; fi
-    CHANGED=0
+    if [ "$ROLLBACK_OK" -eq 1 ]; then
+        if [ "$ACTIVE_WRITTEN" -eq 1 ]; then
+            rm -f "$ACTIVE_FILE" || {
+                printf '[ERROR] Original files were restored, but active-backup could not be removed.\n' >&2
+                printf '[INFO] The retained record still points to: %s\n' "$BACKUP" >&2
+            }
+        fi
+        CHANGED=0
+        printf '[OK] Both original files were restored.\n' >&2
+    else
+        printf '[ERROR] Automatic rollback was incomplete. The verified original backup is retained at: %s\n' "$BACKUP" >&2
+        if [ -n "$BACKUP" ] && [ -d "$BACKUP" ] && [ ! -e "$ACTIVE_FILE" ]; then
+            ACTIVE_TMP="$BACKUP_ROOT/active-backup.recovery.$"
+            if printf '%s\\n' "$BACKUP" > "$ACTIVE_TMP" && mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"; then
+                ACTIVE_TMP=''
+                printf '[INFO] Recovery record created. Run the uninstaller to restore both original files.\n' >&2
+            else
+                printf '[ERROR] Could not create recovery record. Keep the backup directory; do not reinstall.\n' >&2
+            fi
+        fi
+        CHANGED=0
+    fi
 }
 cleanup() {
     rollback
@@ -151,9 +174,9 @@ grep -qF 'util.shellquote(url)' "$CONTROLLER_FILE" || die 'Live controller verif
 
 ACTIVE_TMP="$BACKUP_ROOT/active-backup.tmp.$$"
 printf '%s\n' "$BACKUP" > "$ACTIVE_TMP"
-ACTIVE_WRITTEN=1
 mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"
 ACTIVE_TMP=''
+ACTIVE_WRITTEN=1
 CHANGED=0
 
 ok 'Installation completed. Only status.htm and passwall2.lua were replaced.'
