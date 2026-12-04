@@ -49,8 +49,10 @@ The optimizer does **not** create, configure, or start a proxy. The SOCKS5 liste
 
 - Backs up both original Passwall2 files before editing.
 - Verifies each backup before proceeding.
-- Verifies the inserted timing values and controller routing change.
-- Attempts to restore both originals if installation fails after the backup step.
+- Builds and validates both replacement files in staging files before changing either live file.
+- Preserves the original curl User-Agent and shell-quotes the URL passed to curl.
+- Attempts to restore both originals if installation fails or receives a handled termination signal after activation begins.
+- Refuses a second installation while an active backup record exists, so the original backup cannot be overwritten.
 - Provides a separate uninstaller that restores the exact files from the last successful installation.
 - Retains timestamped backup directories.
 
@@ -88,7 +90,7 @@ These values are **start delays**, not curl timeouts or maximum test durations. 
   - `/usr/lib/lua/luci/view/passwall2/global/status.htm`
   - `/usr/lib/lua/luci/controller/passwall2.lua`
 - A local SOCKS5 service listening at `127.0.0.1:1070` if you want the YouTube and X/Twitter checks to use the proxy.
-- The installer requires `wget`, `sed`, `grep`, `cp`, `cmp`, `mkdir`, `date`, `mv`, and `rm`.
+- The installer requires `wget`, `sed`, `grep`, `cp`, `cmp`, `mkdir`, `date`, `mv`, `rm`, and `awk`.
 - The README quick-install and quick-uninstall commands use `curl` to download the scripts. `curl` is not a substitute for the installer's internal `wget` requirement.
 
 The installer also expects exactly one matching curl assignment in the Passwall2 controller. It stops before modifying the live files if that expected structure is not found.
@@ -110,17 +112,17 @@ The installer:
 1. Checks root access, the OpenWrt environment, required commands, and both Passwall2 files.
 2. Confirms that the expected controller curl assignment occurs exactly once.
 3. Creates a timestamped backup of both original files and verifies the copies.
-4. Downloads the upstream `status.htm` template from [iranopenwrt/auto](https://github.com/iranopenwrt/auto).
-5. Applies the controller curl adjustment for YouTube and X/Twitter URLs.
+4. Downloads the upstream `status.htm` template from [iranopenwrt/auto](https://github.com/iranopenwrt/auto) into a staging file.
+5. Builds the controller change in a separate staging file, retaining the original User-Agent and safely quoting the URL argument.
 6. Inserts the Arvan → YouTube → X sequential check block using the default delays.
-7. Verifies the resulting status-page timers and SOCKS5 controller routing.
-8. Records the backup used by the successful installation in `active-backup`.
+7. Validates both staged files before replacing either live file, then verifies the live results.
+8. Records the original backup used by the successful installation in `active-backup`.
 
 After a successful installation, refresh the Passwall2 page in LuCI.
 
 **No service restart is performed.**
 
-> **Important:** The installer downloads and replaces the existing `status.htm` with the upstream template before applying the optimizer changes. Any unrelated local customization in that file is therefore replaced; the original file is preserved in the timestamped backup.
+> **Important:** The installer stages the upstream template and both changes before replacing the existing files. Any unrelated local customization in that file is therefore replaced; the original file is preserved in the timestamped backup.
 
 ## Uninstall and restore
 
@@ -134,11 +136,11 @@ The command runs the uninstaller only after the script has downloaded successful
 
 The uninstaller:
 
-- Reads the backup path recorded by the last successful installation.
+- Reads and validates the single-line backup path recorded by the last successful installation, rejecting paths outside the expected timestamped backup directory.
 - Refuses to guess if the backup record or either original file is missing.
 - Restores the original `status.htm` and `passwall2.lua`.
 - Verifies both restored files against the backup copies.
-- Rolls back the restore attempt if the second replacement or final verification fails.
+- Keeps copies of the currently installed files and rolls back the restore attempt if a command fails or a handled termination signal arrives before verification completes. If automatic rollback itself fails, it retains the recovery copies in the backup directory.
 - Removes the active-backup record after a successful restore.
 - Retains the timestamped backup directory.
 
@@ -210,6 +212,7 @@ It does **not**:
 - The controller edit depends on the expected curl-assignment structure. A materially different Passwall2 version may cause the installer to stop safely rather than patch an unknown layout.
 - The SOCKS5 checks require an existing listener at `127.0.0.1:1070`.
 - The installer retrieves the status-page template from the upstream `iranopenwrt/auto` repository. Changes to that upstream file can affect future installations.
+- A second installation is intentionally refused while `active-backup` exists. Run the uninstaller first; this protects the original pre-install backup.
 - The project changes the Passwall2 LuCI status checks; it is not a DNS optimizer, proxy installer, or general network-speed optimizer.
 
 ## Troubleshooting
