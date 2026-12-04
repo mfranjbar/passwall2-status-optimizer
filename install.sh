@@ -73,7 +73,23 @@ trap 'exit 1' HUP INT TERM
 for cmd in wget sed grep cp cmp mkdir date mv rm awk; do
     command -v "$cmd" >/dev/null 2>&1 || die "Required command not found: $cmd"
 done
-[ ! -e "$ACTIVE_FILE" ] && [ ! -L "$ACTIVE_FILE" ] || die 'An active installation is already recorded. Run the uninstaller before reinstalling; the original backup will not be overwritten.'
+if [ -e "$ACTIVE_FILE" ] || [ -L "$ACTIVE_FILE" ]; then
+    [ -f "$ACTIVE_FILE" ] && [ ! -L "$ACTIVE_FILE" ] && [ -s "$ACTIVE_FILE" ] || die 'Existing active-backup record is invalid; refusing to reinstall.'
+    [ "$(awk 'END { print NR }' "$ACTIVE_FILE")" -eq 1 ] || die 'Existing active-backup record must contain exactly one line.'
+    PREVIOUS_BACKUP=''
+    IFS= read -r PREVIOUS_BACKUP < "$ACTIVE_FILE" || die 'Could not read existing active-backup record.'
+    case "$PREVIOUS_BACKUP" in
+        "$BACKUP_ROOT"/????????-??????|"$BACKUP_ROOT"/????????-??????-[0-9]*) ;;
+        *) die 'Existing active-backup record points outside the expected timestamped backup path.' ;;
+    esac
+    [ -d "$PREVIOUS_BACKUP" ] && [ ! -L "$PREVIOUS_BACKUP" ] || die 'Previously recorded backup directory is missing or invalid.'
+    [ -f "$PREVIOUS_BACKUP/status.htm.before" ] && [ ! -L "$PREVIOUS_BACKUP/status.htm.before" ] || die 'Previously recorded status backup is missing or invalid.'
+    [ -f "$PREVIOUS_BACKUP/passwall2.lua.before" ] && [ ! -L "$PREVIOUS_BACKUP/passwall2.lua.before" ] || die 'Previously recorded controller backup is missing or invalid.'
+    if grep -qF "check_connect('arvan','https://www.arvancloud.ir/fa')" "$STATUS_FILE" || grep -qF 'util.shellquote(url)' "$CONTROLLER_FILE"; then
+        die 'The optimizer appears to be active already. Uninstall it before reinstalling.'
+    fi
+    info "A previous backup record exists; it will be superseded only after successful installation. Previous backup retained: $PREVIOUS_BACKUP"
+fi
 [ -f "$STATUS_FILE" ] && [ ! -L "$STATUS_FILE" ] || die "Passwall2 status page missing or is a symlink: $STATUS_FILE"
 [ -f "$CONTROLLER_FILE" ] && [ ! -L "$CONTROLLER_FILE" ] || die "Passwall2 controller missing or is a symlink: $CONTROLLER_FILE"
 
