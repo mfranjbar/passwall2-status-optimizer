@@ -41,7 +41,7 @@ The controller uses:
 
 `127.0.0.1:1070`
 
-For URLs matching `youtube.com`, `x.com`, or `twitter.com`, the controller adds curl's `--socks5-hostname 127.0.0.1:1070` option. Other URL checks do not receive that option.
+Only the status-page `connect_status()` check uses curl. For URLs matching `youtube.com`, `x.com`, or `twitter.com`, it adds curl's `--socks5-hostname 127.0.0.1:1070` option. Other status-page URLs are checked directly. The separate `urltest_node()` function is preserved in its original Passwall2 form and continues to call `/usr/share/passwall2/test.sh url_test_node`; it is not replaced with curl.
 
 The optimizer does **not** create, configure, or start a proxy. The SOCKS5 listener must already be provided by the router's existing Passwall2 setup.
 
@@ -93,7 +93,7 @@ These values are **start delays**, not curl timeouts or maximum test durations. 
 - The installer requires `wget`, `sed`, `grep`, `cp`, `cmp`, `mkdir`, `date`, `mv`, `rm`, and `awk`.
 - The README quick-install and quick-uninstall commands use `curl` to download the scripts. `curl` is not a substitute for the installer's internal `wget` requirement.
 
-The installer also expects exactly one matching curl assignment in the Passwall2 controller. It stops before modifying the live files if that expected structure is not found.
+The installer checks for both known controller functions, patches the curl assignment only inside `connect_status()`, and restores `urltest_node()` to Passwall2's original `test.sh` flow. It stops before modifying the live files if the expected function structure is not found.
 
 ## Install
 
@@ -110,13 +110,14 @@ The command downloads the installer to `/tmp` and runs it only if the download s
 The installer:
 
 1. Checks root access, the OpenWrt environment, required commands, and both Passwall2 files.
-2. Confirms that the expected controller curl assignment occurs exactly once.
+2. Confirms that `connect_status()` and `urltest_node()` exist in the controller.
 3. Creates a timestamped backup of both original files and verifies the copies.
 4. Downloads the upstream `status.htm` template from [iranopenwrt/auto](https://github.com/iranopenwrt/auto) into a staging file.
-5. Builds the controller change in a separate staging file, retaining the original User-Agent and safely quoting the URL argument.
-6. Inserts the Arvan → YouTube → X sequential check block using the default delays.
-7. Validates both staged files before replacing either live file, then verifies the live results.
-8. Records the original backup used by the successful installation in `active-backup`.
+5. Patches only the curl command inside `connect_status()`, retaining the original User-Agent and safely quoting the URL argument.
+6. Restores `urltest_node()` to the original Passwall2 `test.sh url_test_node` implementation.
+7. Inserts the Arvan → YouTube → X sequential check block using the default delays.
+8. Validates both staged files before replacing either live file, then verifies the live results.
+9. Records the original backup used by the successful installation in `active-backup`.
 
 After a successful installation, refresh the Passwall2 page in LuCI.
 
@@ -195,7 +196,7 @@ The installer modifies only these two files:
 | File | Purpose |
 | --- | --- |
 | `/usr/lib/lua/luci/view/passwall2/global/status.htm` | Upstream status template and staggered connectivity checks |
-| `/usr/lib/lua/luci/controller/passwall2.lua` | curl routing for YouTube and X/Twitter checks |
+| `/usr/lib/lua/luci/controller/passwall2.lua` | SOCKS5 routing in `connect_status()`; original `urltest_node()` behavior retained |
 
 It does **not**:
 
@@ -209,7 +210,7 @@ It does **not**:
 ## Compatibility and limitations
 
 - Designed for OpenWrt and ImmortalWrt systems using the standard Passwall2 LuCI file paths.
-- The controller edit depends on the expected curl-assignment structure. A materially different Passwall2 version may cause the installer to stop safely rather than patch an unknown layout.
+- The controller edit depends on the expected `connect_status()` and `urltest_node()` function structure. A materially different Passwall2 version may cause the installer to stop safely rather than patch an unknown layout.
 - The SOCKS5 checks require an existing listener at `127.0.0.1:1070`.
 - The installer retrieves the status-page template from the upstream `iranopenwrt/auto` repository. Changes to that upstream file can affect future installations.
 - A second installation is intentionally refused while `active-backup` exists. Run the uninstaller first; this protects the original pre-install backup.
@@ -221,7 +222,7 @@ It does **not**:
 
 Confirm that Passwall2 is installed and that the two standard file paths listed under [Requirements](#requirements) exist.
 
-**Installer reports that the expected curl assignment was not found exactly once**
+**Installer reports that a controller function was not found or could not be restored**
 
 The installed Passwall2 controller may differ from the structure this patch expects. The installer stops before replacing either live file.
 
