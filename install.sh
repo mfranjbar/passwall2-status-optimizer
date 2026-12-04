@@ -13,7 +13,6 @@ BACKUP=''
 STATUS_STAGE=''
 CONTROLLER_STAGE=''
 CHANGED=0
-ACTIVE_WRITTEN=0
 ACTIVE_TMP=''
 
 info() { printf '[INFO] %s\n' "$*"; }
@@ -33,11 +32,15 @@ rollback() {
         ROLLBACK_OK=0
     fi
     if [ "$ROLLBACK_OK" -eq 1 ]; then
-        if [ "$ACTIVE_WRITTEN" -eq 1 ]; then
-            rm -f "$ACTIVE_FILE" || {
-                printf '[ERROR] Original files were restored, but active-backup could not be removed.\n' >&2
-                printf '[INFO] The retained record still points to: %s\n' "$BACKUP" >&2
-            }
+        if [ -f "$ACTIVE_FILE" ] && [ -n "$BACKUP" ]; then
+            ACTIVE_RECORD=''
+            IFS= read -r ACTIVE_RECORD < "$ACTIVE_FILE" || ACTIVE_RECORD=''
+            if [ "$ACTIVE_RECORD" = "$BACKUP" ]; then
+                rm -f "$ACTIVE_FILE" || {
+                    printf '[ERROR] Original files were restored, but active-backup could not be removed.\n' >&2
+                    printf '[INFO] The retained record still points to: %s\n' "$BACKUP" >&2
+                }
+            fi
         fi
         CHANGED=0
         printf '[OK] Both original files were restored.\n' >&2
@@ -178,7 +181,6 @@ ACTIVE_TMP="$BACKUP_ROOT/active-backup.tmp.$$"
 printf '%s\n' "$BACKUP" > "$ACTIVE_TMP"
 mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"
 ACTIVE_TMP=''
-ACTIVE_WRITTEN=1
 CHANGED=0
 
 ok 'Installation completed. Only status.htm and passwall2.lua were replaced.'
