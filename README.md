@@ -8,8 +8,8 @@ A focused patch for the **Passwall2 LuCI status page**. It staggers the Arvan, Y
 ## Behavior
 
 - Arvan check starts after **3000 ms**.
-- YouTube check starts **1000 ms** later.
-- X (Twitter) check starts **1000 ms** after YouTube.
+- YouTube check starts **1000 ms** later (at **4000 ms**).
+- X (Twitter) check starts **1000 ms** after YouTube (at **5000 ms**).
 - Only `status.htm` and `passwall2.lua` are modified.
 - `urltest_node()` retains Passwall2's original `/usr/share/passwall2/test.sh url_test_node` flow.
 - No service, UCI, DNS, firewall, routing, package, or proxy settings are changed, and no service is restarted.
@@ -19,7 +19,7 @@ A focused patch for the **Passwall2 LuCI status page**. It staggers the Arvan, Y
 The installer:
 
 1. Checks the OpenWrt/ImmortalWrt environment, required commands, target files, and expected Passwall2 controller functions.
-2. Creates a temporary backup of the two currently installed, unmodified Passwall2 files and verifies both copies.
+2. Creates a temporary backup of the two currently installed Passwall2 files and verifies both copies.
 3. Builds and validates both replacement files in staging paths before touching either live file.
 4. Activates the two files and verifies the live results.
 5. After successful verification, removes the current temporary backup and recognized older backups created by this project.
@@ -34,23 +34,26 @@ There is no uninstaller and no permanent backup/restore workflow. A Passwall2 pa
 
 - OpenWrt or ImmortalWrt with Passwall2 installed.
 - Root access.
+- `curl` for the installation command below.
+- `wget`, `sed`, `grep`, `cp`, `cmp`, `mkdir`, `date`, `mv`, `rm`, and `awk` for the installer.
 - These standard Passwall2 files:
   - `/usr/lib/lua/luci/view/passwall2/global/status.htm`
   - `/usr/lib/lua/luci/controller/passwall2.lua`
-- `wget`, `sed`, `grep`, `cp`, `cmp`, `mkdir`, `date`, `mv`, `rm`, and `awk`.
 - An existing SOCKS5 listener at `127.0.0.1:1070` for proxied YouTube/X checks.
 
 The installer stops without changing live files if the expected Passwall2 controller structure is not found.
 
 ## Install
 
-Run as root over SSH:
+Run this command as root over SSH. It downloads the installer with `curl` and runs it with the normal shell mode:
 
 ```sh
 curl -fsSL --retry 3 -o /tmp/pwso-install.sh https://raw.githubusercontent.com/mfranjbar/passwall2-status-optimizer/main/install.sh && sh /tmp/pwso-install.sh
 ```
 
-The command uses curl only to download the installer. The installer uses `wget` to retrieve the upstream status template.
+Do not add `-x` to the shell command; `sh -x` enables verbose execution tracing and is only intended for debugging. Using `curl` for the download also avoids the HSTS database warning that can appear when GNU `wget` is used to fetch the installer.
+
+The installer itself uses `wget` quietly to retrieve the upstream status template. This is separate from the `curl` command used above to download the installer.
 
 After successful installation, refresh the Passwall2 page in LuCI.
 
@@ -69,7 +72,7 @@ Check the controller's SOCKS5 routing and preserved Passwall2 URL-test flow:
 grep -nE 'youtube.com|x.com|twitter.com|127.0.0.1:1070|/usr/share/passwall2/test.sh url_test_node' /usr/lib/lua/luci/controller/passwall2.lua
 ```
 
-The installer prints `[OK] Temporary backup removed after successful verification.` when cleanup completes.
+The installer prints `[OK] Current temporary backup removed after successful verification.` when the current temporary backup cleanup completes. It may also print a separate message when older recognized optimizer backups are removed.
 
 ## Compatibility and limitations
 
