@@ -7,13 +7,11 @@ STATUS_URL='https://raw.githubusercontent.com/iranopenwrt/auto/refs/heads/main/r
 STATUS_FILE='/usr/lib/lua/luci/view/passwall2/global/status.htm'
 CONTROLLER_FILE='/usr/lib/lua/luci/controller/passwall2.lua'
 BACKUP_ROOT='/root/backup/passwall2-status-optimizer'
-ACTIVE_FILE="$BACKUP_ROOT/active-backup"
 WORK=''
 BACKUP=''
 STATUS_STAGE=''
 CONTROLLER_STAGE=''
 CHANGED=0
-ACTIVE_TMP=''
 
 info() { printf '[INFO] %s\n' "$*"; }
 ok() { printf '[OK] %s\n' "$*"; }
@@ -32,48 +30,26 @@ rollback() {
         ROLLBACK_OK=0
     fi
     if [ "$ROLLBACK_OK" -eq 1 ]; then
-        if [ -f "$ACTIVE_FILE" ] && [ -n "$BACKUP" ]; then
-            ACTIVE_RECORD=''
-            IFS= read -r ACTIVE_RECORD < "$ACTIVE_FILE" || ACTIVE_RECORD=''
-            if [ "$ACTIVE_RECORD" = "$BACKUP" ]; then
-                if [ -n "$PREVIOUS_BACKUP" ]; then
-                    ACTIVE_TMP="$BACKUP_ROOT/active-backup.recovery.$$"
-                    if printf '%s\n' "$PREVIOUS_BACKUP" > "$ACTIVE_TMP" && mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"; then
-                        ACTIVE_TMP=''
-                    else
-                        printf '[ERROR] Original files were restored, but the previous active-backup record could not be restored.\n' >&2
-                        printf '[INFO] Previous backup remains at: %s\n' "$PREVIOUS_BACKUP" >&2
-                    fi
-                else
-                    rm -f "$ACTIVE_FILE" || {
-                        printf '[ERROR] Original files were restored, but active-backup could not be removed.\n' >&2
-                        printf '[INFO] The retained record still points to: %s\n' "$BACKUP" >&2
-                    }
-                fi
-            fi
-        fi
         CHANGED=0
         printf '[OK] Both original files were restored.\n' >&2
     else
-        printf '[ERROR] Automatic rollback was incomplete. The verified original backup is retained at: %s\n' "$BACKUP" >&2
-        if [ -n "$BACKUP" ] && [ -d "$BACKUP" ] && [ ! -e "$ACTIVE_FILE" ]; then
-            ACTIVE_TMP="$BACKUP_ROOT/active-backup.recovery.$$"
-            if printf '%s\n' "$BACKUP" > "$ACTIVE_TMP" && mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"; then
-                ACTIVE_TMP=''
-                printf '[INFO] Recovery record created. Run the uninstaller to restore both original files.\n' >&2
-            else
-                printf '[ERROR] Could not create recovery record. Keep the backup directory; do not reinstall.\n' >&2
-            fi
-        fi
+        ROLLBACK_FAILED=1
         CHANGED=0
+        printf '[ERROR] Automatic rollback was incomplete. Temporary recovery backup retained at: %s\n' "$BACKUP" >&2
+        printf '[ERROR] Do not delete that directory; it contains the original Passwall2 files.\n' >&2
     fi
 }
 cleanup() {
     rollback
     [ -z "$STATUS_STAGE" ] || rm -f "$STATUS_STAGE"
     [ -z "$CONTROLLER_STAGE" ] || rm -f "$CONTROLLER_STAGE"
-    [ -z "$ACTIVE_TMP" ] || rm -f "$ACTIVE_TMP"
     [ -z "$WORK" ] || rm -rf "$WORK"
+    if [ -n "$BACKUP" ] && [ -d "$BACKUP" ] && [ "$ROLLBACK_FAILED" -eq 0 ]; then
+        rm -rf "$BACKUP"
+        if [ "$INSTALL_SUCCESS" -eq 1 ]; then
+            printf '[OK] Temporary backup removed after successful verification.\n'
+        fi
+    fi
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
@@ -83,23 +59,7 @@ trap 'exit 1' HUP INT TERM
 for cmd in wget sed grep cp cmp mkdir date mv rm awk; do
     command -v "$cmd" >/dev/null 2>&1 || die "Required command not found: $cmd"
 done
-if [ -e "$ACTIVE_FILE" ] || [ -L "$ACTIVE_FILE" ]; then
-    [ -f "$ACTIVE_FILE" ] && [ ! -L "$ACTIVE_FILE" ] && [ -s "$ACTIVE_FILE" ] || die 'Existing active-backup record is invalid; refusing to reinstall.'
-    [ "$(awk 'END { print NR }' "$ACTIVE_FILE")" -eq 1 ] || die 'Existing active-backup record must contain exactly one line.'
-    PREVIOUS_BACKUP=''
-    IFS= read -r PREVIOUS_BACKUP < "$ACTIVE_FILE" || die 'Could not read existing active-backup record.'
-    case "$PREVIOUS_BACKUP" in
-        "$BACKUP_ROOT"/????????-??????|"$BACKUP_ROOT"/????????-??????-[0-9]*) ;;
-        *) die 'Existing active-backup record points outside the expected timestamped backup path.' ;;
-    esac
-    [ -d "$PREVIOUS_BACKUP" ] && [ ! -L "$PREVIOUS_BACKUP" ] || die 'Previously recorded backup directory is missing or invalid.'
-    [ -f "$PREVIOUS_BACKUP/status.htm.before" ] && [ ! -L "$PREVIOUS_BACKUP/status.htm.before" ] || die 'Previously recorded status backup is missing or invalid.'
-    [ -f "$PREVIOUS_BACKUP/passwall2.lua.before" ] && [ ! -L "$PREVIOUS_BACKUP/passwall2.lua.before" ] || die 'Previously recorded controller backup is missing or invalid.'
-    if grep -qF "check_connect('arvan','https://www.arvancloud.ir/fa')" "$STATUS_FILE" || grep -qF 'util.shellquote(url)' "$CONTROLLER_FILE"; then
-        die 'The optimizer appears to be active already. Uninstall it before reinstalling.'
-    fi
-    info "A previous backup record exists; it will be superseded only after successful installation. Previous backup retained: $PREVIOUS_BACKUP"
-fi
+
 [ -f "$STATUS_FILE" ] && [ ! -L "$STATUS_FILE" ] || die "Passwall2 status page missing or is a symlink: $STATUS_FILE"
 [ -f "$CONTROLLER_FILE" ] && [ ! -L "$CONTROLLER_FILE" ] || die "Passwall2 controller missing or is a symlink: $CONTROLLER_FILE"
 
@@ -203,13 +163,10 @@ CONTROLLER_STAGE=''
 [ "$(grep -Fc '}, 1000);' "$STATUS_FILE")" -eq 2 ] || die 'Live status verification failed.'
 grep -qF 'util.shellquote(url)' "$CONTROLLER_FILE" || die 'Live controller verification failed.'
 
-ACTIVE_TMP="$BACKUP_ROOT/active-backup.tmp.$$"
-printf '%s\n' "$BACKUP" > "$ACTIVE_TMP"
-mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"
-ACTIVE_TMP=''
 CHANGED=0
+INSTALL_SUCCESS=1
 
 ok 'Installation completed. Only status.htm and passwall2.lua were replaced.'
 info 'Schedule: Arvan +3000 ms, YouTube +4000 ms, X +5000 ms.'
-info "Original files: $BACKUP"
+info 'The temporary backup will be removed after this successful verification.'
 info 'No services, UCI, DNS, firewall, packages, or routing settings were changed.'
