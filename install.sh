@@ -53,7 +53,7 @@ cleanup() {
             LEGACY_REMOVED=0
             for OLD_BACKUP in "$BACKUP_ROOT"/????????-?????? "$BACKUP_ROOT"/????????-??????-[0-9]*; do
                 [ -d "$OLD_BACKUP" ] && [ ! -L "$OLD_BACKUP" ] || continue
-                OLD_NAME=\${OLD_BACKUP##*/}
+                OLD_NAME=$(printf '%s' "$OLD_BACKUP" | sed 's|.*/||')
                 printf '%s\n' "$OLD_NAME" | grep -Eq '^[0-9]{8}-[0-9]{6}(-[0-9]+)?$' || continue
                 [ -f "$OLD_BACKUP/status.htm.before" ] && [ ! -L "$OLD_BACKUP/status.htm.before" ] || continue
                 [ -f "$OLD_BACKUP/passwall2.lua.before" ] && [ ! -L "$OLD_BACKUP/passwall2.lua.before" ] || continue
