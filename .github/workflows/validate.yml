@@ -36,6 +36,9 @@ jobs:
           grep -Fq 'util.shellquote(url)' install.sh
           grep -Fq '127.0.0.1:1070' install.sh
           grep -Fq 'Mozilla/5.0' install.sh
+          grep -Fq 'Previous backup retained:' install.sh
+          grep -Fq 'superseded only after successful installation' install.sh
+          grep -Fq 'The optimizer appears to be active already.' install.sh
           ! awk '/^function urltest_node\(\)/ { inside=1; next } inside && /^end$/ { inside=0; next } inside && /curl/ { bad=1 } END { exit bad ? 0 : 1 }' install.sh
           grep -Fq 'cmp -s "$BACKUP/status.htm.before" "$STATUS_FILE"' install.sh
           grep -Fq 'cmp -s "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE"' install.sh
