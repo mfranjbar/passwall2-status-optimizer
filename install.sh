@@ -12,6 +12,8 @@ BACKUP=''
 STATUS_STAGE=''
 CONTROLLER_STAGE=''
 CHANGED=0
+ROLLBACK_FAILED=0
+INSTALL_SUCCESS=0
 
 info() { printf '[INFO] %s\n' "$*"; }
 ok() { printf '[OK] %s\n' "$*"; }
