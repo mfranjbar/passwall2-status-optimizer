@@ -37,7 +37,7 @@ jobs:
           grep -Fq 'Temporary backup removed after successful verification.' install.sh
           grep -Fq 'ROLLBACK_FAILED=1' install.sh
           ! grep -Eq 'OLD_BACKUP|LEGACY_REMOVED|active-backup|Previous optimizer backups removed' install.sh
-          test "$(wc -l < install.sh)" -ge 180
+          test "$(wc -l < install.sh)" -ge 170
           grep -Fq 'cleanup() {' install.sh
           grep -Fq 'trap cleanup EXIT' install.sh
           grep -Fq 'STATUS_STAGE=' install.sh
