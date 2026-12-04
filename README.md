@@ -52,7 +52,7 @@ The optimizer does **not** create, configure, or start a proxy. The SOCKS5 liste
 - Builds and validates both replacement files in staging files before changing either live file.
 - Preserves the original curl User-Agent and shell-quotes the URL passed to curl.
 - Attempts to restore both originals if installation fails or receives a handled termination signal after activation begins. If automatic rollback is incomplete, it retains the verified backup and creates an `active-backup` recovery record when possible, so the uninstaller can retry restoring both originals.
-- Refuses a second installation while an active backup record exists, so the original backup cannot be overwritten.
+- Validates any previous active-backup record and retains its timestamped backup. After a Passwall2 package upgrade has restored the upstream files, a new installation may safely supersede the old record only after the new installation succeeds; the old backup directory is never overwritten.
 - Provides a separate uninstaller that restores the exact files from the last successful installation.
 - Retains timestamped backup directories.
 
@@ -213,7 +213,7 @@ It does **not**:
 - The controller edit depends on the expected `connect_status()` and `urltest_node()` function structure. A materially different Passwall2 version may cause the installer to stop safely rather than patch an unknown layout.
 - The SOCKS5 checks require an existing listener at `127.0.0.1:1070`.
 - The installer retrieves the status-page template from the upstream `iranopenwrt/auto` repository. Changes to that upstream file can affect future installations.
-- A second installation is intentionally refused while `active-backup` exists. Run the uninstaller first; this protects the original pre-install backup.
+- If `active-backup` points to a previous installation but the live files have returned to their upstream form (for example, after a Passwall2 package upgrade), the installer validates the old record, creates a fresh backup of the current files, and replaces the record only after successful installation. The older timestamped backup remains untouched. If the optimizer is still active, the installer refuses to reinstall.
 - The project changes the Passwall2 LuCI status checks; it is not a DNS optimizer, proxy installer, or general network-speed optimizer.
 
 ## Troubleshooting
