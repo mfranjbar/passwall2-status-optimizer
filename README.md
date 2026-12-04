@@ -1,90 +1,125 @@
 # Passwall2 Status Optimizer
 
-[![Platform](https://img.shields.io/badge/platform-OpenWrt%20%7C%20ImmortalWrt-blue)](https://openwrt.org/)
-[![Shell](https://img.shields.io/badge/shell-BusyBox%20ash-lightgrey)](https://www.busybox.net/)
+[![Platform](https://img.shields.io/badge/platform-OpenWrt%20%7C%20ImmortalWrt-2563eb?logo=openwrt&logoColor=white)](https://openwrt.org/)
+[![Shell](https://img.shields.io/badge/shell-BusyBox%20ash-555555)](https://www.busybox.net/)
+[![Language](https://img.shields.io/badge/language-shell%20%2B%20JavaScript-f1e05a)](https://github.com/mfranjbar/passwall2-status-optimizer)
 
-A lightweight, reversible installer that optimizes the Passwall2 LuCI status-page connectivity checks while preserving the router's existing configuration.
+A small, reversible patch installer for the **Passwall2 LuCI status page**. It restores the upstream status-page template, adds a staggered sequence of connectivity checks, and routes the YouTube and X/Twitter controller checks through an already-running local SOCKS5 proxy.
 
-> **Default sequence:** Arvan starts after **3 seconds**, YouTube after **4 seconds**, and X (Twitter) after **5 seconds**.
+The installer backs up both target files before changing them, verifies the resulting files, and attempts automatic rollback if installation fails.
+
+> **Default schedule:** Arvan at +3 seconds, YouTube at +4 seconds, and X at +5 seconds.
+
+---
 
 ## Contents
 
-- [Features](#features)
-- [Execution sequence](#execution-sequence)
+- [What it changes](#what-it-changes)
+- [Check schedule](#check-schedule)
 - [Requirements](#requirements)
-- [Installation](#installation)
-- [Uninstallation](#uninstallation)
-- [Backup and recovery](#backup-and-recovery)
-- [Verification](#verification)
-- [Scope and safety](#scope-and-safety)
-- [Compatibility and troubleshooting](#compatibility-and-troubleshooting)
+- [Install](#install)
+- [Uninstall and restore](#uninstall-and-restore)
+- [Backups and recovery](#backups-and-recovery)
+- [Verify the installation](#verify-the-installation)
+- [Change scope](#change-scope)
+- [Compatibility and limitations](#compatibility-and-limitations)
+- [Troubleshooting](#troubleshooting)
 
-## Features
+## What it changes
 
-- Sequential Arvan, YouTube, and X (Twitter) connectivity checks.
-- Uses the existing SOCKS5 endpoint `127.0.0.1:1070` for YouTube, X, and Twitter checks.
-- Downloads the status page from the specified upstream source.
-- Creates and verifies backups of both affected files before editing.
-- Attempts automatic restoration if installation fails after backup creation.
-- Includes an uninstaller that restores the exact originals from the last successful installation.
-- Retains dated backups; installation and uninstallation do not delete them.
-- Does not restart Passwall2 or other services.
+### 1. Staggers the status-page connectivity checks
 
-## Execution sequence
+The status page runs these checks in sequence rather than starting all three at once:
 
-The default delays are **3000 / 1000 / 1000 milliseconds**, in nested timer order:
+- **Arvan** — direct connectivity check.
+- **YouTube** — connectivity check through the configured local SOCKS5 proxy.
+- **X (Twitter)** — connectivity check through the configured local SOCKS5 proxy.
 
-| Check | Delay | Expected start |
-|---|---:|---:|
-| Arvan | 3000 ms initial delay | +3 seconds |
-| YouTube | 1000 ms after Arvan starts | +4 seconds |
-| X (Twitter) | 1000 ms after YouTube starts | +5 seconds |
+### 2. Uses the existing SOCKS5 listener
 
-The equivalent JavaScript timer structure is:
+The controller uses:
 
-```js
+`127.0.0.1:1070`
+
+For URLs matching `youtube.com`, `x.com`, or `twitter.com`, the controller adds curl's `--socks5-hostname 127.0.0.1:1070` option. Other URL checks do not receive that option.
+
+The optimizer does **not** create, configure, or start a proxy. The SOCKS5 listener must already be provided by the router's existing Passwall2 setup.
+
+### 3. Keeps the change focused and reversible
+
+- Backs up both original Passwall2 files before editing.
+- Verifies each backup before proceeding.
+- Verifies the inserted timing values and controller routing change.
+- Attempts to restore both originals if installation fails after the backup step.
+- Provides a separate uninstaller that restores the exact files from the last successful installation.
+- Retains timestamped backup directories.
+
+## Check schedule
+
+The default nested timer delays are **3000 / 1000 / 1000 milliseconds**:
+
+| Check | Timer delay | Scheduled start |
+| --- | ---: | ---: |
+| Arvan | 3000 ms | +3 seconds |
+| YouTube | 1000 ms after Arvan is scheduled | +4 seconds |
+| X (Twitter) | 1000 ms after YouTube is scheduled | +5 seconds |
+
+The equivalent JavaScript structure is:
+
+```javascript
 setTimeout(function() {
-    check_connect('arvan', 'https://www.arvancloud.ir/fa');
+    check_connect('arvan','https://www.arvancloud.ir/fa');
     setTimeout(function() {
-        check_connect('youtube', 'https://www.youtube.com/');
+        check_connect('youtube','https://www.youtube.com/');
         setTimeout(function() {
-            check_connect('twitter', 'https://x.com/');
+            check_connect('twitter','https://x.com/');
         }, 1000);
     }, 1000);
 }, 3000);
 ```
 
-These are sequential start delays, not test timeouts. The installer applies these defaults automatically; no timing input is required.
+These values are **start delays**, not curl timeouts or maximum test durations. The installer applies the defaults automatically; no timing input is required.
 
 ## Requirements
 
-- OpenWrt or ImmortalWrt.
-- Passwall2 installed with its standard LuCI file paths.
+- OpenWrt or ImmortalWrt with Passwall2 installed.
 - Root access.
-- The expected controller curl assignment must exist exactly once.
+- The standard Passwall2 target files must exist:
+  - `/usr/lib/lua/luci/view/passwall2/global/status.htm`
+  - `/usr/lib/lua/luci/controller/passwall2.lua`
+- A local SOCKS5 service listening at `127.0.0.1:1070` if you want the YouTube and X/Twitter checks to use the proxy.
+- The installer requires `wget`, `sed`, `grep`, `cp`, `cmp`, `mkdir`, `date`, `mv`, and `rm`.
 
-## Installation
+The installer also expects exactly one matching curl assignment in the Passwall2 controller. It stops before modifying the live files if that expected structure is not found.
 
-Run the following command as root:
+## Install
+
+Run as root over SSH:
 
 ```sh
 wget -O /tmp/pwso-install.sh https://raw.githubusercontent.com/mfranjbar/passwall2-status-optimizer/main/install.sh && sh /tmp/pwso-install.sh
 ```
 
+### Installation procedure
+
 The installer:
 
-1. Checks the environment and required files.
-2. Confirms the expected controller curl line is present exactly once.
-3. Creates a dated backup of both original files and verifies the backup.
-4. Downloads the upstream status page to its target path:
-   `https://raw.githubusercontent.com/iranopenwrt/auto/refs/heads/main/resources/status.htm`
-5. Applies the specified controller curl adjustment.
-6. Inserts the sequential status checks with the default timing.
-7. Verifies the resulting files.
+1. Checks root access, the OpenWrt environment, required commands, and both Passwall2 files.
+2. Confirms that the expected controller curl assignment occurs exactly once.
+3. Creates a timestamped backup of both original files and verifies the copies.
+4. Downloads the upstream `status.htm` template from [iranopenwrt/auto](https://github.com/iranopenwrt/auto).
+5. Applies the controller curl adjustment for YouTube and X/Twitter URLs.
+6. Inserts the Arvan → YouTube → X sequential check block using the default delays.
+7. Verifies the resulting status-page timers and SOCKS5 controller routing.
+8. Records the backup used by the successful installation in `active-backup`.
 
-Refresh the Passwall2 LuCI status page after installation. No service restart is performed.
+After a successful installation, refresh the Passwall2 page in LuCI.
 
-## Uninstallation
+**No service restart is performed.**
+
+> **Important:** The installer downloads and replaces the existing `status.htm` with the upstream template before applying the optimizer changes. Any unrelated local customization in that file is therefore replaced; the original file is preserved in the timestamped backup.
+
+## Uninstall and restore
 
 Run as root:
 
@@ -92,9 +127,19 @@ Run as root:
 wget -O /tmp/pwso-uninstall.sh https://raw.githubusercontent.com/mfranjbar/passwall2-status-optimizer/main/uninstall.sh && sh /tmp/pwso-uninstall.sh
 ```
 
-The uninstaller restores both original files from the backup recorded by the last successful installation. It retains all backup directories.
+The uninstaller:
 
-## Backup and recovery
+- Reads the backup path recorded by the last successful installation.
+- Refuses to guess if the backup record or either original file is missing.
+- Restores the original `status.htm` and `passwall2.lua`.
+- Verifies both restored files against the backup copies.
+- Rolls back the restore attempt if the second replacement or final verification fails.
+- Removes the active-backup record after a successful restore.
+- Retains the timestamped backup directory.
+
+No service restart is performed. Refresh LuCI after restoration.
+
+## Backups and recovery
 
 Backups are stored under:
 
@@ -104,54 +149,87 @@ Backups are stored under:
 
 Each installation creates a timestamped directory containing:
 
-- `status.htm.before`
-- `passwall2.lua.before`
+```text
+status.htm.before
+passwall2.lua.before
+```
 
-The `active-backup` file identifies the backup associated with the current successful installation.
+The file `active-backup` points to the backup associated with the most recent successful installation.
 
-If installation fails after backup creation, the installer attempts to restore both original files automatically. Keep the backup directory intact until you have confirmed the router is working as expected.
+Do not delete the active backup directory while the optimizer is installed if you may want to use the uninstaller.
 
-## Verification
+## Verify the installation
 
-To inspect the installed timing without changing anything:
+Check the inserted status-page block:
 
 ```sh
 F='/usr/lib/lua/luci/view/passwall2/global/status.htm'
-grep -n -A 9 "check_connect('arvan','https://www.arvancloud.ir/fa')" "$F"
+grep -n -A 10 -B 2 "check_connect('arvan','https://www.arvancloud.ir/fa')" "$F"
 ```
 
-The nested timer values should appear in this order:
+The nested timers should be present in this order:
 
-```js
-}, 1000);  // X delay after YouTube
-}, 1000);  // YouTube delay after Arvan
-}, 3000);  // initial Arvan delay
+```javascript
+}, 1000);  // X starts 1 second after YouTube
+}, 1000);  // YouTube starts 1 second after Arvan
+}, 3000);  // Arvan starts after the initial 3-second delay
 ```
 
-## Scope and safety
+Check the controller's SOCKS5 routing:
+
+```sh
+grep -nE 'youtube.com|x.com|twitter.com|127.0.0.1:1070' /usr/lib/lua/luci/controller/passwall2.lua
+```
+
+## Change scope
 
 The installer modifies only these two files:
 
-- `/usr/lib/lua/luci/view/passwall2/global/status.htm`
-- `/usr/lib/lua/luci/controller/passwall2.lua`
+| File | Purpose |
+| --- | --- |
+| `/usr/lib/lua/luci/view/passwall2/global/status.htm` | Upstream status template and staggered connectivity checks |
+| `/usr/lib/lua/luci/controller/passwall2.lua` | curl routing for YouTube and X/Twitter checks |
 
 It does **not**:
 
 - Change UCI configuration.
 - Modify DNS, firewall, routing, or network settings.
-- Install or remove packages.
-- Add controller imports, helper functions, markers, or routing logic.
-- Change the SOCKS5 endpoint from `127.0.0.1:1070`.
-- Restart Passwall2, LuCI, or any other service.
+- Install, upgrade, or remove packages.
+- Create or change the SOCKS5 service.
+- Add controller imports, helper functions, markers, or a new routing subsystem.
+- Restart Passwall2, LuCI, or other services.
 
-The controller adjustment routes YouTube, X, and Twitter URL checks through the existing SOCKS5 endpoint; other URL checks do not use that SOCKS5 option.
+## Compatibility and limitations
 
-## Compatibility and troubleshooting
+- Designed for OpenWrt and ImmortalWrt systems using the standard Passwall2 LuCI file paths.
+- The controller edit depends on the expected curl-assignment structure. A materially different Passwall2 version may cause the installer to stop safely rather than patch an unknown layout.
+- The SOCKS5 checks require an existing listener at `127.0.0.1:1070`.
+- The installer retrieves the status-page template from the upstream `iranopenwrt/auto` repository. Changes to that upstream file can affect future installations.
+- The project changes the Passwall2 LuCI status checks; it is not a DNS optimizer, proxy installer, or general network-speed optimizer.
 
-The scripts expect the standard Passwall2 paths listed above. The installer stops before modifying files if the expected controller curl assignment is missing or appears more than once.
+## Troubleshooting
 
-If the status page does not reflect the change, refresh the LuCI page and run the [verification](#verification) command. If you need to revert, use the uninstallation command above.
+**Installer reports that the status page or controller is missing**
+
+Confirm that Passwall2 is installed and that the two standard file paths listed under [Requirements](#requirements) exist.
+
+**Installer reports that the expected curl assignment was not found exactly once**
+
+The installed Passwall2 controller may differ from the structure this patch expects. The installer stops before replacing either live file.
+
+**YouTube or X does not use the proxy**
+
+Confirm that Passwall2's SOCKS5 listener is running at `127.0.0.1:1070`. This project does not start or configure that listener.
+
+**The status page does not show the updated checks**
+
+Refresh the LuCI page and run the [verification commands](#verify-the-installation). If you want to return to the exact pre-install files, run the [uninstaller](#uninstall-and-restore).
 
 ---
 
-**Repository:** https://github.com/mfranjbar/passwall2-status-optimizer
+## Project
+
+- **Repository:** [mfranjbar/passwall2-status-optimizer](https://github.com/mfranjbar/passwall2-status-optimizer)
+- **Upstream status template:** [iranopenwrt/auto](https://github.com/iranopenwrt/auto)
+- **Related project:** [Passwall2](https://github.com/Openwrt-Passwall/openwrt-passwall2)
+
