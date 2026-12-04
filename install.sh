@@ -49,9 +49,11 @@ done
 [ -f "$STATUS_FILE" ] && [ ! -L "$STATUS_FILE" ] || die "Passwall2 status page missing or is a symlink: $STATUS_FILE"
 [ -f "$CONTROLLER_FILE" ] && [ ! -L "$CONTROLLER_FILE" ] || die "Passwall2 controller missing or is a symlink: $CONTROLLER_FILE"
 
-# Require the exact upstream controller statement once; do not patch unknown versions.
-[ "$(grep -Ec 'local result = luci\.sys\.exec\(.*curl' "$CONTROLLER_FILE" || true)" -eq 1 ] ||
-    die 'Expected exactly one local result curl assignment in passwall2.lua.'
+# Require both known controller endpoints; do not patch unknown versions.
+grep -q '^function connect_status()' "$CONTROLLER_FILE" ||
+    die 'connect_status() was not found in passwall2.lua.'
+grep -q '^function urltest_node()' "$CONTROLLER_FILE" ||
+    die 'urltest_node() was not found in passwall2.lua.'
 
 mkdir -p "$BACKUP_ROOT"
 [ ! -L "$BACKUP_ROOT" ] || die 'Backup root must not be a symlink.'
@@ -77,13 +79,35 @@ cp -p "$STATUS_FILE" "$STATUS_STAGE"
 wget -q "$STATUS_URL" -O "$STATUS_STAGE" || die 'Could not download the upstream status template.'
 cp -p "$CONTROLLER_FILE" "$CONTROLLER_STAGE"
 
-# Replace only the one known curl assignment. Keep the upstream User-Agent and shell-quote URL.
+# Keep curl only in connect_status(); restore urltest_node() to Passwall2's original test.sh flow.
 CONTROLLER_LINE='local result = luci.sys.exec(string.format('\''curl --connect-timeout 3 %s -o /dev/null -I -sk -A "Mozilla/5.0" -w "%%{http_code}:%%{time_appconnect}" %s'\'', (url:find("youtube.com", 1, true) or url:find("x.com", 1, true) or url:find("twitter.com", 1, true)) and "--socks5-hostname 127.0.0.1:1070" or "", util.shellquote(url)))'
-awk -v replacement="$CONTROLLER_LINE" '
-    /local result = luci\.sys\.exec\(.*curl/ { count++; print replacement; next }
+URLTEST_FUNCTION='function urltest_node()
+        local index = http.formvalue("index")
+        local id = http.formvalue("id")
+        local e = {}
+        e.index = index
+        local result = luci.sys.exec(string.format("/usr/share/passwall2/test.sh url_test_node %s %s", id, "urltest_node"))
+        local code = tonumber(luci.sys.exec("echo -n '\''" .. result .. "'\'' | awk -F '\'':'\'' '\''{print $1}'\''") or "0")
+        if code ~= 0 then
+                local use_time = luci.sys.exec("echo -n '\''" .. result .. "'\'' | awk -F '\'':'\'' '\''{print $2}'\''")
+                if use_time:find("%.") then
+                        e.use_time = string.format("%.2f", use_time * 1000)
+                else
+                        e.use_time = string.format("%.2f", use_time / 1000)
+                end
+        end
+        http_write_json(e)
+end'
+awk -v replacement="$CONTROLLER_LINE" -v original_urltest="$URLTEST_FUNCTION" '
+    /^function connect_status\(\)/ { in_connect = 1; print; next }
+    in_connect && /local result = luci\.sys\.exec\(.*curl/ { connect_count++; print replacement; next }
+    in_connect && /^end$/ { in_connect = 0; print; next }
+    /^function urltest_node\(\)/ { urltest_count++; print original_urltest; skipping_urltest = 1; next }
+    skipping_urltest && /^end$/ { skipping_urltest = 0; next }
+    skipping_urltest { next }
     { print }
-    END { if (count != 1) exit 7 }
-' "$CONTROLLER_STAGE" > "$WORK/controller.new" || die 'Controller replacement did not match exactly once.'
+    END { if (connect_count != 1 || urltest_count != 1 || skipping_urltest) exit 7 }
+' "$CONTROLLER_STAGE" > "$WORK/controller.new" || die 'Controller function replacement did not match exactly once.'
 cat "$WORK/controller.new" > "$CONTROLLER_STAGE"
 
 # Validate source checks and a single insertion point before editing the staged template.
@@ -111,6 +135,9 @@ sed -i "/^\/\/]]>$/i\\
 grep -qF 'util.shellquote(url)' "$CONTROLLER_STAGE" || die 'Controller URL shell-quoting verification failed.'
 grep -qF 'Mozilla/5.0' "$CONTROLLER_STAGE" || die 'Controller User-Agent verification failed.'
 grep -qF '127.0.0.1:1070' "$CONTROLLER_STAGE" || die 'Controller SOCKS5 verification failed.'
+grep -qF '/usr/share/passwall2/test.sh url_test_node %s %s' "$CONTROLLER_STAGE" || die 'Original Passwall2 urltest_node flow was not restored.'
+awk '/^function urltest_node\(\)/ { inside=1; next } inside && /^end$/ { inside=0; next } inside && /curl/ { bad=1 } END { exit bad }' "$CONTROLLER_STAGE" ||
+    die 'curl must not appear inside urltest_node().'
 [ "$(grep -Fc 'local result = luci.sys.exec' "$CONTROLLER_STAGE")" -ge 1 ] || die 'Controller result assignment missing.'
 
 # Both stages are complete and validated. Trap restores both originals on any interruption.
