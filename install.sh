@@ -50,7 +50,8 @@ rollback() {
                         printf '[INFO] The retained record still points to: %s\n' "$BACKUP" >&2
                     }
                 fi
-            fi        fi
+            fi
+        fi
         CHANGED=0
         printf '[OK] Both original files were restored.\n' >&2
     else
