@@ -89,16 +89,19 @@ These values are **start delays**, not curl timeouts or maximum test durations. 
   - `/usr/lib/lua/luci/controller/passwall2.lua`
 - A local SOCKS5 service listening at `127.0.0.1:1070` if you want the YouTube and X/Twitter checks to use the proxy.
 - The installer requires `wget`, `sed`, `grep`, `cp`, `cmp`, `mkdir`, `date`, `mv`, and `rm`.
+- The README quick-install and quick-uninstall commands use `curl` to download the scripts. `curl` is not a substitute for the installer's internal `wget` requirement.
 
 The installer also expects exactly one matching curl assignment in the Passwall2 controller. It stops before modifying the live files if that expected structure is not found.
 
 ## Install
 
-Run as root over SSH:
+Run as root over SSH (using `curl`):
 
 ```sh
-wget -O /tmp/pwso-install.sh https://raw.githubusercontent.com/mfranjbar/passwall2-status-optimizer/main/install.sh && sh /tmp/pwso-install.sh
+curl -fsSL --retry 3 -o /tmp/pwso-install.sh https://raw.githubusercontent.com/mfranjbar/passwall2-status-optimizer/main/install.sh && sh /tmp/pwso-install.sh
 ```
+
+The command downloads the installer to `/tmp` and runs it only if the download succeeds. The installer itself still requires `wget` to retrieve the upstream Passwall2 status template; `curl` is used here to fetch the installer, not as a replacement for that internal `wget` dependency.
 
 ### Installation procedure
 
@@ -121,11 +124,13 @@ After a successful installation, refresh the Passwall2 page in LuCI.
 
 ## Uninstall and restore
 
-Run as root:
+Run as root over SSH (using `curl`):
 
 ```sh
-wget -O /tmp/pwso-uninstall.sh https://raw.githubusercontent.com/mfranjbar/passwall2-status-optimizer/main/uninstall.sh && sh /tmp/pwso-uninstall.sh
+curl -fsSL --retry 3 -o /tmp/pwso-uninstall.sh https://raw.githubusercontent.com/mfranjbar/passwall2-status-optimizer/main/uninstall.sh && sh /tmp/pwso-uninstall.sh
 ```
+
+The command runs the uninstaller only after the script has downloaded successfully.
 
 The uninstaller:
 
