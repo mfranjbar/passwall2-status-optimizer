@@ -14,7 +14,7 @@ A focused patch for the **Passwall2 LuCI status page**. It staggers the Arvan, Y
 - `urltest_node()` retains Passwall2's original `/usr/share/passwall2/test.sh url_test_node` flow.
 - No service, UCI, DNS, firewall, routing, package, or proxy settings are changed, and no service is restarted.
 
-## Transactional installation and temporary backup
+## Transactional installation and backup cleanup
 
 The installer:
 
@@ -22,11 +22,13 @@ The installer:
 2. Creates a temporary backup of the two currently installed, unmodified Passwall2 files and verifies both copies.
 3. Builds and validates both replacement files in staging paths before touching either live file.
 4. Activates the two files and verifies the live results.
-5. **Deletes the temporary backup automatically after successful verification.**
+5. After successful verification, removes the current temporary backup and recognized older backups created by this project.
 
-If installation fails after activation begins, the installer attempts to restore both original files from the temporary backup. If restoration succeeds, the temporary backup is deleted. If automatic restoration is incomplete, the backup is deliberately retained for manual recovery; do not delete it until the original files have been restored.
+Legacy cleanup is deliberately restricted to timestamp-named directories inside `/root/backup/passwall2-status-optimizer` that contain both expected backup files, plus the legacy `active-backup` marker. Unrelated files and directories are left untouched; the backup root itself is never recursively deleted.
 
-There is no uninstaller and no permanent backup/restore workflow. The installer only removes the temporary backup created by the current run after successful verification (or after a successful rollback). It does not delete older backups or unrelated files. If rollback cannot be completed, the recovery backup is retained instead of being deleted. A Passwall2 package upgrade replaces the patched files with the package's own files; run the installer again after upgrading Passwall2.
+If installation fails after activation begins, the installer attempts to restore both original files from the current temporary backup. If restoration succeeds, that temporary backup is removed. If automatic restoration is incomplete, the recovery backup is deliberately retained for manual recovery; do not delete it until the original files have been restored. Older backups are not cleaned up on a failed installation.
+
+There is no uninstaller and no permanent backup/restore workflow. A Passwall2 package upgrade replaces the patched files with the package's own files; run the installer again after upgrading Passwall2.
 
 ## Requirements
 
