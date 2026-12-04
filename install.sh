@@ -50,21 +50,6 @@ cleanup() {
         rm -rf "$BACKUP"
         if [ "$INSTALL_SUCCESS" -eq 1 ]; then
             printf '[OK] Temporary backup removed after successful verification.\n'
-            LEGACY_REMOVED=0
-            for OLD_BACKUP in "$BACKUP_ROOT"/????????-?????? "$BACKUP_ROOT"/????????-??????-[0-9]*; do
-                [ -d "$OLD_BACKUP" ] && [ ! -L "$OLD_BACKUP" ] || continue
-                OLD_NAME=$(printf '%s' "$OLD_BACKUP" | sed 's|.*/||')
-                printf '%s\n' "$OLD_NAME" | grep -Eq '^[0-9]{8}-[0-9]{6}(-[0-9]+)?$' || continue
-                [ -f "$OLD_BACKUP/status.htm.before" ] && [ ! -L "$OLD_BACKUP/status.htm.before" ] || continue
-                [ -f "$OLD_BACKUP/passwall2.lua.before" ] && [ ! -L "$OLD_BACKUP/passwall2.lua.before" ] || continue
-                rm -rf "$OLD_BACKUP"
-                LEGACY_REMOVED=1
-            done
-            if [ -f "$BACKUP_ROOT/active-backup" ] && [ ! -L "$BACKUP_ROOT/active-backup" ]; then
-                rm -f "$BACKUP_ROOT/active-backup"
-                LEGACY_REMOVED=1
-            fi
-            [ "$LEGACY_REMOVED" -eq 0 ] || printf '[OK] Previous optimizer backups removed.\n'
         fi
     fi
 }
