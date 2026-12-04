@@ -31,7 +31,7 @@ trap 'exit 1' HUP INT TERM
 
 [ "$(id -u)" = 0 ] || die 'Run as root.'
 [ -f "$ACTIVE_FILE" ] && [ ! -L "$ACTIVE_FILE" ] && [ -s "$ACTIVE_FILE" ] || die 'No active installation backup record exists; refusing to guess.'
-[ "$(awk 'END { print NR }" "$ACTIVE_FILE")" -eq 1 ] || die 'Backup record must contain exactly one line.'
+[ "$(awk 'END { print NR }' "$ACTIVE_FILE")" -eq 1 ] || die 'Backup record must contain exactly one line.'
 IFS= read -r BACKUP < "$ACTIVE_FILE" || die 'Could not read the backup record.'
 case "$BACKUP" in
     "$BACKUP_ROOT"/*) BACKUP_NAME=${BACKUP#"$BACKUP_ROOT"/} ;;
