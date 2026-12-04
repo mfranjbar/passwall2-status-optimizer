@@ -20,29 +20,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y busybox-static shellcheck
       - name: Validate POSIX shell syntax
-        run: |
-          sh -n install.sh
-          sh -n uninstall.sh
+        run: sh -n install.sh
       - name: Validate BusyBox ash syntax
-        run: |
-          busybox ash -n install.sh
-          busybox ash -n uninstall.sh
+        run: busybox ash -n install.sh
       - name: Run ShellCheck
-        run: shellcheck -s sh -S error install.sh uninstall.sh
-      - name: Check patch invariants
+        run: shellcheck -s sh -S error install.sh
+      - name: Check installer invariants
         shell: bash
         run: |
           grep -Fq '/usr/share/passwall2/test.sh url_test_node %s %s' install.sh
           grep -Fq 'util.shellquote(url)' install.sh
           grep -Fq '127.0.0.1:1070' install.sh
           grep -Fq 'Mozilla/5.0' install.sh
-          grep -Fq 'Previous backup retained:' install.sh
-          grep -Fq 'superseded only after successful installation' install.sh
-          grep -Fq 'The optimizer appears to be active already.' install.sh
-          ! awk '/^function urltest_node\(\)/ { inside=1; next } inside && /^end$/ { inside=0; next } inside && /curl/ { bad=1 } END { exit bad ? 0 : 1 }' install.sh
           grep -Fq 'cmp -s "$BACKUP/status.htm.before" "$STATUS_FILE"' install.sh
           grep -Fq 'cmp -s "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE"' install.sh
-          grep -Fq 'cmp -s "$STATUS_FILE" "$BACKUP/status.htm.before"' uninstall.sh
-          grep -Fq 'cmp -s "$CONTROLLER_FILE" "$BACKUP/passwall2.lua.before"' uninstall.sh
+          grep -Fq 'Temporary backup removed after successful verification.' install.sh
+          grep -Fq 'ROLLBACK_FAILED=1' install.sh
+          ! grep -Eq 'active-backup|ACTIVE_FILE|PREVIOUS_BACKUP|uninstall' install.sh
+          ! test -e uninstall.sh
+          ! awk '/^function urltest_node\(\)/ { inside=1; next } inside && /^end$/ { inside=0; next } inside && /curl/ { bad=1 } END { exit bad ? 0 : 1 }' install.sh
       - name: Check whitespace errors
         run: git diff --check
