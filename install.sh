@@ -38,16 +38,16 @@ rollback() {
             if [ "$ACTIVE_RECORD" = "$BACKUP" ]; then
                 if [ -n "$PREVIOUS_BACKUP" ]; then
                     ACTIVE_TMP="$BACKUP_ROOT/active-backup.recovery.$$"
-                    if printf '%s\\n' "$PREVIOUS_BACKUP" > "$ACTIVE_TMP" && mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"; then
+                    if printf '%s\n' "$PREVIOUS_BACKUP" > "$ACTIVE_TMP" && mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"; then
                         ACTIVE_TMP=''
                     else
-                        printf '[ERROR] Original files were restored, but the previous active-backup record could not be restored.\\n' >&2
-                        printf '[INFO] Previous backup remains at: %s\\n' "$PREVIOUS_BACKUP" >&2
+                        printf '[ERROR] Original files were restored, but the previous active-backup record could not be restored.\n' >&2
+                        printf '[INFO] Previous backup remains at: %s\n' "$PREVIOUS_BACKUP" >&2
                     fi
                 else
                     rm -f "$ACTIVE_FILE" || {
-                        printf '[ERROR] Original files were restored, but active-backup could not be removed.\\n' >&2
-                        printf '[INFO] The retained record still points to: %s\\n' "$BACKUP" >&2
+                        printf '[ERROR] Original files were restored, but active-backup could not be removed.\n' >&2
+                        printf '[INFO] The retained record still points to: %s\n' "$BACKUP" >&2
                     }
                 fi
             fi        fi
