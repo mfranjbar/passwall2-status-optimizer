@@ -51,7 +51,7 @@ The optimizer does **not** create, configure, or start a proxy. The SOCKS5 liste
 - Verifies each backup before proceeding.
 - Builds and validates both replacement files in staging files before changing either live file.
 - Preserves the original curl User-Agent and shell-quotes the URL passed to curl.
-- Attempts to restore both originals if installation fails or receives a handled termination signal after activation begins.
+- Attempts to restore both originals if installation fails or receives a handled termination signal after activation begins. If automatic rollback is incomplete, it retains the verified backup and creates an `active-backup` recovery record when possible, so the uninstaller can retry restoring both originals.
 - Refuses a second installation while an active backup record exists, so the original backup cannot be overwritten.
 - Provides a separate uninstaller that restores the exact files from the last successful installation.
 - Retains timestamped backup directories.
