@@ -56,7 +56,41 @@ cleanup() {
         for OLD_BACKUP in "$BACKUP_ROOT"/????????-?????? "$BACKUP_ROOT"/????????-??????-[0-9]*; do
             [ -d "$OLD_BACKUP" ] && [ ! -L "$OLD_BACKUP" ] || continue
             OLD_NAME=$(printf '%s' "$OLD_BACKUP" | sed 's|.*/||')
-            printf '%s\n' "$OLD_NAME" | grep -Eq '^[0-9]{8}-[0-9]{6}(-[0-9]+)?
+            printf '%s\n' "$OLD_NAME" | grep -Eq '^[0-9]{8}-[0-9]{6}(-[0-9]+)?$' || continue
+            [ -f "$OLD_BACKUP/status.htm.before" ] && [ ! -L "$OLD_BACKUP/status.htm.before" ] || continue
+            [ -f "$OLD_BACKUP/passwall2.lua.before" ] && [ ! -L "$OLD_BACKUP/passwall2.lua.before" ] || continue
+            if rm -rf "$OLD_BACKUP"; then
+                LEGACY_REMOVED=1
+            else
+                printf '[WARN] Could not remove previous optimizer backup: %s\n' "$OLD_BACKUP" >&2
+            fi
+        done
+        if [ -f "$BACKUP_ROOT/active-backup" ] && [ ! -L "$BACKUP_ROOT/active-backup" ]; then
+            if rm -f "$BACKUP_ROOT/active-backup"; then
+                LEGACY_REMOVED=1
+            else
+                printf '[WARN] Could not remove legacy active-backup marker.\n' >&2
+            fi
+        fi
+        [ "$LEGACY_REMOVED" -eq 0 ] || printf '[OK] Previous optimizer backups removed.\n'
+    fi
+
+    if [ -n "$BACKUP" ] && [ "$ROLLBACK_FAILED" -eq 0 ] &&
+       [ "$BACKUP" = "$BACKUP_ROOT/"* ] && [ -d "$BACKUP" ] && [ ! -L "$BACKUP" ]; then
+        if rm -rf "$BACKUP"; then
+            if [ "$INSTALL_SUCCESS" -eq 1 ]; then
+                printf '[OK] Current temporary backup removed after successful verification.\n'
+            fi
+        else
+            printf '[WARN] Could not remove current temporary backup: %s\n' "$BACKUP" >&2
+        fi
+    fi
+
+    if [ -n "$WORK" ] && [ -d "$WORK" ] && [ ! -L "$WORK" ]; then
+        rm -rf "$WORK" || printf '[WARN] Could not remove temporary work directory: %s\n' "$WORK" >&2
+    fi
+    exit "$CLEANUP_STATUS"
+}
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
