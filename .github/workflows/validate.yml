@@ -1,0 +1,45 @@
+name: Validate installer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shell-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install BusyBox and ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y busybox-static shellcheck
+      - name: Validate POSIX shell syntax
+        run: |
+          sh -n install.sh
+          sh -n uninstall.sh
+      - name: Validate BusyBox ash syntax
+        run: |
+          busybox ash -n install.sh
+          busybox ash -n uninstall.sh
+      - name: Run ShellCheck
+        run: shellcheck -s sh -S error install.sh uninstall.sh
+      - name: Check patch invariants
+        shell: bash
+        run: |
+          grep -Fq '/usr/share/passwall2/test.sh url_test_node %s %s' install.sh
+          grep -Fq 'util.shellquote(url)' install.sh
+          grep -Fq '127.0.0.1:1070' install.sh
+          grep -Fq 'Mozilla/5.0' install.sh
+          ! awk '/^function urltest_node\(\)/ { inside=1; next } inside && /^end$/ { inside=0; next } inside && /curl/ { bad=1 } END { exit bad ? 0 : 1 }' install.sh
+          grep -Fq 'cmp -s "$BACKUP/status.htm.before" "$STATUS_FILE"' install.sh
+          grep -Fq 'cmp -s "$BACKUP/passwall2.lua.before" "$CONTROLLER_FILE"' install.sh
+          grep -Fq 'cmp -s "$STATUS_FILE" "$BACKUP/status.htm.before"' uninstall.sh
+          grep -Fq 'cmp -s "$CONTROLLER_FILE" "$BACKUP/passwall2.lua.before"' uninstall.sh
+      - name: Check whitespace errors
+        run: git diff --check
