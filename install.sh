@@ -42,8 +42,8 @@ rollback() {
     else
         printf '[ERROR] Automatic rollback was incomplete. The verified original backup is retained at: %s\n' "$BACKUP" >&2
         if [ -n "$BACKUP" ] && [ -d "$BACKUP" ] && [ ! -e "$ACTIVE_FILE" ]; then
-            ACTIVE_TMP="$BACKUP_ROOT/active-backup.recovery.$"
-            if printf '%s\\n' "$BACKUP" > "$ACTIVE_TMP" && mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"; then
+            ACTIVE_TMP="$BACKUP_ROOT/active-backup.recovery.$$"
+            if printf '%s\n' "$BACKUP" > "$ACTIVE_TMP" && mv -f "$ACTIVE_TMP" "$ACTIVE_FILE"; then
                 ACTIVE_TMP=''
                 printf '[INFO] Recovery record created. Run the uninstaller to restore both original files.\n' >&2
             else
